@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<title>سیستم مطالعه — نسخه Compat کامل</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  body{direction:rtl;font-family:sans-serif;background:#f5f5f7;margin:0;padding:0;color:#222;}
+  header{background:#00695c;color:#fff;padding:10px;display:flex;justify-content:space-between;align-items:center;}
+  .clock{background:rgba(0,0,0,0.2);padding:4px 8px;border-radius:6px;}
+  main{max-width:920px;margin:10px auto;padding:10px;}
+  .section{background:#fff;border:1px solid #ccc;border-radius:8px;padding:10px;margin:10px;}
+  .form-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+  input,select{padding:6px;border:1px solid #ccc;border-radius:6px;}
+  .btn{padding:6px 10px;border:none;border-radius:6px;cursor:pointer;}
+  .btn-green{background:#00695c;color:#fff;}
+  .btn-primary{background:#fbc02d;}
+  .btn-gray{background:#ccc;}
+  .btn-danger{background:#d32f2f;color:#fff;}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
+  .block-card{border:1px solid #aaa;border-radius:8px;padding:8px;background:#fff;}
+  .block-head{display:flex;justify-content:space-between;align-items:center;}
+  .timer{font-size:1.2rem;margin:4px 0;}
+  .status{background:#eef;padding:6px;border-radius:6px;margin-top:6px;}
+  .log{background:#fafafa;border:1px solid #ddd;padding:6px;max-height:180px;overflow:auto;font-size:0.85rem;}
+  .muted{color:#666;font-size:0.9rem;}
+</style>
+</head>
+<body>
+<header>
+  <div>📚 سیستم مطالعه — نسخه Compat کامل</div>
+  <div class="clock" id="liveClock">--:--</div>
+</header>
+
+<main>
+  <!-- بلوک دستی -->
+  <section class="section">
+    <h3>ساخت بلوک دستی</h3>
+    <div class="form-row">
+      <label>مدت (دقیقه): <input type="number" id="blockMinutes" value="40" min="1"></label>
+      <label>عنوان: <input type="text" id="blockTitle" placeholder="مثلاً: فیزیولوژی"></label>
+      <label>گروه:
+        <select id="blockGroup">
+          <option>پایه</option><option>فیزیوپات</option><option>اکسترنی</option>
+          <option>اینترنی</option><option>رزیدنتی</option><option>عمومی</option><option>اختصاصی</option>
+        </select>
+      </label>
+      <button class="btn btn-green" id="addBlockBtn">➕ افزودن</button>
+    </div>
+    <div class="muted">حذف کارت فقط نمایش را پاک می‌کند؛ آمار ثبت‌شده باقی می‌ماند.</div>
+  </section>
+
+  <!-- بلوک خودکار -->
+  <section class="section">
+    <h3>تقسیم خودکار</h3>
+    <div class="form-row">
+      <label>زمان کل (دقیقه): <input type="number" id="totalDayMinutes" value="155" min="1"></label>
+      <label>اندازه بلوک: <input type="number" id="autoBlockSize" value="40" min="1"></label>
+      <label>عنوان: <input type="text" id="autoBlockTitle" placeholder="مثلاً: پاتولوژی"></label>
+      <label>گروه:
+        <select id="autoBlockGroup">
+          <option>پایه</option><option>فیزیوپات</option><option>اکسترنی</option>
+          <option>اینترنی</option><option>رزیدنتی</option><option>عمومی</option><option>اختصاصی</option>
+        </select>
+      </label>
+      <button class="btn btn-primary" id="autoSplitBtn">🧩 تقسیم</button>
+    </div>
+    <div class="muted">قانون باقی‌مانده: ≥ نصف → نصف به اول، بقیه به دوم؛ < نصف → به آخرین بلوک.</div>
+  </section>
+
+  <!-- لیست بلوک‌ها -->
+  <section class="section">
+    <h3>بلوک‌ها</h3>
+    <div id="blocksList" class="grid"></div>
+    <div class="status" id="statusLine">وضعیت: آماده</div>
+  </section>
+
+  <!-- تفریح آزاد -->
+  <section class="section">
+    <h3>تفریح آزاد</h3>
+    <div class="form-row">
+      <button class="btn btn-primary" id="startFreeBtn">🎯 شروع</button>
+      <button class="btn btn-gray" id="endFreeBtn">⏹️ پایان</button>
+    </div>
+    <div class="muted">فقط دقیقه‌های کامل ثبت می‌شوند.</div>
+  </section>
+
+  <!-- خلاصه -->
+  <section class="section">
+    <h3>خلاصه</h3>
+    <div>مطالعه امروز: <span id="studyToday">0</span> دقیقه</div>
+    <div>تفریح امروز: <span id="freeToday">0</span> دقیقه</div>
+    <div>مطالعه هفته: <span id="studyWeek">0</span> دقیقه</div>
+  </section>
+
+  <!-- لاگ -->
+  <section class="section">
+    <h3>لاگ</h3>
+    <div id="logList" class="log"></div>
+  </section>
+</main>
+
+<script>
+(function(){
+  // ساعت
+  const liveClockEl = document.getElementById('liveClock');
+  function tickClock(){
+    const d=new Date(); liveClockEl.textContent=(String(d.getHours()).padStart(2,'0'))+':'+String(d.getMinutes()).padStart(2,'0');
+  }
+  setInterval(tickClock,1000); tickClock();
+
+  // وضعیت و لاگ
+  const statusLine=document.getElementById('statusLine');
+  const logList=document.getElementById('logList');
+  function log(type,msg){
+    const el=document.createElement('div');
+    el.textContent=`[${new Date().toLocaleTimeString()}] ${type}: ${msg}`;
+    logList.prepend(el);
+  }
+  function setStatus(msg){ statusLine.textContent='وضعیت: '+msg; log('STATUS', msg); }
+  window.onerror=function(message, source, lineno, colno){ setStatus('خطا: '+message+' @ '+lineno+':'+colno); };
+
+  // ذخیره‌سازی
+  const STORAGE_KEY='study_app_compat_v2';
+  const state = {
+    blocks: [], // {id,title,group,mins,totalSec,elapsedSec,loggedSec,running,startTs}
+    studyToday: 0,
+    freeToday: 0,
+    studyWeek: 0,
+    freeStart: null,
+    lastDate: new Date().toDateString()
+  };
+  function save(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){ /* Acode-safe */ } }
+  function load(){
+    try{
+      const raw=localStorage.getItem(STORAGE_KEY);
+      if(!raw) return;
+      const obj=JSON.parse(raw);
+      // فقط مقادیر امن را بردار
+      state.studyToday=obj.studyToday||0;
+      state.freeToday=obj.freeToday||0;
+      state.studyWeek=obj.studyWeek||0;
+      state.lastDate=obj.lastDate||state.lastDate;
+      state.blocks=(obj.blocks||[]).map(b=>({
+        id:b.id, title:b.title, group:b.group,
+        mins:b.mins, totalSec:b.totalSec,
+        elapsedSec:0, loggedSec:b.loggedSec||0, // تایمرها را در بارگذاری از نو
+        running:false, startTs:null
+      }));
+    }catch(e){ /* ignore */ }
+  }
+  load();
+
+  // ریست روزانه
+  function checkReset(){
+    const today=new Date().toDateString();
+    if(state.lastDate!==today){
+      state.studyToday=0; state.freeToday=0; state.lastDate=today;
+      setStatus('آمار روزانه ریست شد'); save();
+    }
+  }
+  checkReset();
+
+  // خلاصه
+  const studyTodayEl=document.getElementById('studyToday');
+  const freeTodayEl=document.getElementById('freeToday');
+  const studyWeekEl=document.getElementById('studyWeek');
+  function updateSummary(){
+    studyTodayEl.textContent=state.studyToday;
+    freeTodayEl.textContent=state.freeToday;
+    studyWeekEl.textContent=state.studyWeek;
+  }
+
+  // کمک‌ها
+  const blocksListEl=document.getElementById('blocksList');
+  function fmt(sec){ const m=Math.floor(sec/60), s=sec%60; return `${m}:${String(s).padStart(2,'0')}`; }
+  function clampInt(n,min,max){ n=parseInt(n,10); if(isNaN(n)) n=min; return Math.max(min, Math.min(max, n)); }
+
+  // رندر بلوک
+  function blockCardHTML(b){
+    return `
+      <div class="block-card" data-id="${b.id}">
+        <div class="block-head"><b>${b.title}</b><span>[${b.group}]</span></div>
+        <div class="timer" data-timer="${b.id}">${b.mins}:00</div>
+        <div>ثبت‌شده: <span data-logged="${b.id}">${fmt(b.loggedSec||0)}</span> | سپری‌شده: <span data-elapsed="${b.id}">0:00</span></div>
+        <div style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn btn-green start-btn"  data-id="${b.id}">شروع</button>
+          <button class="btn btn-gray pause-btn"   data-id="${b.id}">توقف</button>
+          <button class="btn btn-primary finish-btn" data-id="${b.id}">اتمام</button>
+          <button class="btn btn-danger delete-btn" data-id="${b.id}">حذف</button>
+        </div>
+      </div>`;
+  }
+  function renderBlock(b){
+    const wrap=document.createElement('div');
+    wrap.innerHTML=blockCardHTML(b);
+    blocksListEl.appendChild(wrap.firstElementChild);
+    updateBlockUI(b);
+  }
+  function renderAll(){ blocksListEl.innerHTML=''; state.blocks.forEach(renderBlock); }
+  function updateBlockUI(b){
+    const timerEl  = blocksListEl.querySelector(`[data-timer="${b.id}"]`);
+    const loggedEl = blocksListEl.querySelector(`[data-logged="${b.id}"]`);
+    const elapsedEl= blocksListEl.querySelector(`[data-elapsed="${b.id}"]`);
+    if(!timerEl || !loggedEl || !elapsedEl) return;
+    const remaining=b.totalSec-(b.running? (Math.floor((Date.now()-b.startTs)/1000)+b.loggedSec) : b.loggedSec);
+    timerEl.textContent = remaining>0 ? fmt(remaining) : '+'+fmt(-remaining);
+    loggedEl.textContent = fmt(b.loggedSec);
+    elapsedEl.textContent= fmt(b.running? (Math.floor((Date.now()-b.startTs)/1000)+b.loggedSec) : b.loggedSec);
+  }
+
+  // ساخت بلوک
+  function createBlock(mins,title,group){
+    const id='B'+Date.now()+Math.random().toString(16).slice(2,8);
+    const b={ id, title: title||'بلوک', group: group||'پایه', mins, totalSec: mins*60, elapsedSec:0, loggedSec:0, running:false, startTs:null };
+    state.blocks.push(b); renderBlock(b); save();
+    setStatus('بلوک ساخته شد');
+  }
+
+  // کنترل‌ها
+  function startBlock(id){
+    const b=state.blocks.find(x=>x.id===id); if(!b || b.running) return;
+    b.running=true; b.startTs=Date.now();
+    setStatus(`شروع «${b.title}»`);
+  }
+  function pauseBlock(id){
+    const b=state.blocks.find(x=>x.id===id); if(!b || !b.running) return;
+    const deltaSec=Math.floor((Date.now()-b.startTs)/1000);
+    b.running=false; b.startTs=null;
+    b.loggedSec += deltaSec; // اضافه به ثبت‌شده
+    const addMin=Math.floor(deltaSec/60);
+    if(addMin>0){ state.studyToday += addMin; state.studyWeek += addMin; }
+    updateBlockUI(b); updateSummary(); save();
+    setStatus(`توقف «${b.title}» (+${addMin} دقیقه)`);
+  }
+  function finishBlock(id){
+    const b=state.blocks.find(x=>x.id===id); if(!b) return;
+    if(b.running){ pauseBlock(id); } // ثبت دقیقه‌های کامل
+    updateBlockUI(b); save();
+    setStatus(`اتمام «${b.title}»`);
+  }
+  function deleteBlock(id){
+    const card=blocksListEl.querySelector(`.block-card[data-id="${id}"]`);
+    if(card) card.remove(); // فقط حذف کارت
+    setStatus('کارت حذف شد؛ آمار باقی است.');
+    // بلوک را در state نگه می‌داریم (برای آمار)، اما اگر می‌خواهی واقعاً پاک شود:
+    // state.blocks = state.blocks.filter(x=>x.id!==id); save();
+  }
+
+  // حلقه‌ی UI: هر نیم‌ثانیه تایمرها را تازه کن
+  setInterval(()=>{ state.blocks.forEach(updateBlockUI); }, 500);
+
+  // رویدادهای کارت‌ها (delegation)
+  blocksListEl.addEventListener('click', (ev)=>{
+    const btn=ev.target.closest('button'); if(!btn) return;
+    const id=btn.getAttribute('data-id'); if(!id) return;
+    if(btn.classList.contains('start-btn'))  startBlock(id);
+    else if(btn.classList.contains('pause-btn'))   pauseBlock(id);
+    else if(btn.classList.contains('finish-btn'))  finishBlock(id);
+    else if(btn.classList.contains('delete-btn'))  deleteBlock(id);
+  });
+
+  // فرم‌ها
+  document.getElementById('addBlockBtn').addEventListener('click', ()=>{
+    const mins=clampInt(document.getElementById('blockMinutes').value, 1, 600);
+    const title=(document.getElementById('blockTitle').value||'').trim()||'بلوک';
+    const group=document.getElementById('blockGroup').value;
+    createBlock(mins,title,group);
+  });
+
+  function smartSplit(total,size){
+    const blocks=[]; const full=Math.floor(total/size); const rem=total%size; const half=Math.floor(size/2);
+    for(let i=0;i<full;i++) blocks.push(size);
+    if(rem>=half){
+      if(blocks.length>0) blocks[0]+=half; else blocks.push(half);
+      const rest=rem-half;
+      if(rest>0){ if(blocks.length>1) blocks[1]+=rest; else blocks.push(rest); }
+    } else if(rem>0){
+      if(blocks.length>0) blocks[blocks.length-1]+=rem; else blocks.push(rem);
+    }
+    return blocks;
+  }
+  document.getElementById('autoSplitBtn').addEventListener('click', ()=>{
+    const total=clampInt(document.getElementById('totalDayMinutes').value, 1, 24*60);
+    const size =clampInt(document.getElementById('autoBlockSize').value, 1, 600);
+    const title=(document.getElementById('autoBlockTitle').value||'').trim()||'بلوک';
+    const group=document.getElementById('autoBlockGroup').value;
+    const arr=smartSplit(total,size);
+    arr.forEach((m,i)=> createBlock(m, `${title} ${i+1}`, group));
+    setStatus(`تقسیم: ${arr.join(' / ')} دقیقه`);
+  });
+
+  // تفریح آزاد
+  document.getElementById('startFreeBtn').addEventListener('click', ()=>{
+    if(state.freeStart) return;
+    state.freeStart=Date.now(); setStatus('تفریح آزاد شروع شد');
+  });
+  document.getElementById('endFreeBtn').addEventListener('click', ()=>{
+    if(!state.freeStart) return;
+    const sec=Math.floor((Date.now()-state.freeStart)/1000);
+    state.freeStart=null;
+    const addMin=Math.floor(sec/60);
+    if(addMin>0){ state.freeToday+=addMin; updateSummary(); save(); setStatus(`تفریح آزاد پایان یافت (+${addMin} دقیقه)`); }
+    else setStatus('تفریح کمتر از ۱ دقیقه بود و ثبت نشد');
+  });
+
+  // مقداردهی اولیه
+  renderAll(); updateSummary(); setStatus('آماده');
+})();
+</script>
+</body>
+</html>
